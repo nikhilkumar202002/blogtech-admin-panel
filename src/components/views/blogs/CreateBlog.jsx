@@ -19,6 +19,8 @@ import { getStoredUser } from '../../../utils/auth.service';
 import { formatImageUrl } from '../../../utils/image.helper';
 import { createBlog, updateBlog, getBlogCategories } from '../../../utils/blog.service';
 
+const BLOG_IMAGE_MAX_SIZE_MB = 1;
+
 const normalizeBlogStatus = (status) => {
   const normalized = String(status || '').trim().toLowerCase();
   if (normalized === 'publish' || normalized === 'published') return 'published';
@@ -154,6 +156,16 @@ export const CreateBlog = ({
 
     if (!formData.content || !formData.content.trim()) {
       addToast({ title: 'Validation Error', message: 'Article content is required.', type: 'error' });
+      return;
+    }
+
+    if (featuredFile && featuredFile.size > BLOG_IMAGE_MAX_SIZE_MB * 1024 * 1024) {
+      const fileSizeMB = (featuredFile.size / (1024 * 1024)).toFixed(2);
+      addToast({
+        title: 'Image Too Large',
+        message: `Featured image is ${fileSizeMB}MB; the maximum allowed size is ${BLOG_IMAGE_MAX_SIZE_MB}MB.`,
+        type: 'error',
+      });
       return;
     }
 
@@ -513,6 +525,8 @@ export const CreateBlog = ({
               </h3>
               <ImageUploader
                 value={formData.coverImage}
+                maxSizeMB={BLOG_IMAGE_MAX_SIZE_MB}
+                recommendedSize="1200 x 630px"
                 onChange={(img) => setFormData({ ...formData, coverImage: img })}
                 onFileSelect={(file, dataUrl) => {
                   setFeaturedFile(file);

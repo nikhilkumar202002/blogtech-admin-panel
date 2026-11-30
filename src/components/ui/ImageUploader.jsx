@@ -46,7 +46,8 @@ export const ImageUploader = ({
     // Check size limit (maxSizeMB)
     const maxSizeBytes = maxSizeMB * 1024 * 1024;
     if (file.size > maxSizeBytes) {
-      const msg = `Image size exceeds the ${maxSizeMB}MB limit (${(file.size / (1024 * 1024)).toFixed(1)}MB).`;
+      const fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
+      const msg = `Image is ${fileSizeMB}MB; the maximum allowed size is ${maxSizeMB}MB.`;
       setErrorMessage(msg);
       addToast({ title: 'File Too Large', message: msg, type: 'error' });
       return;
@@ -357,26 +358,26 @@ export const ImageUploader = ({
             )}
           </div>
 
-          {/* Error Message */}
-          {errorMessage && (
-            <div
-              style={{
-                marginTop: '10px',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                backgroundColor: '#fef2f2',
-                border: '1px solid #fee2e2',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontSize: '12px',
-                color: '#b91c1c',
-              }}
-            >
-              <AlertCircle size={15} style={{ flexShrink: 0 }} />
-              <span>{errorMessage}</span>
-            </div>
-          )}
+        </div>
+      )}
+      {errorMessage && (
+        <div
+          role="alert"
+          style={{
+            marginTop: '10px',
+            padding: '8px 12px',
+            borderRadius: '8px',
+            backgroundColor: '#fef2f2',
+            border: '1px solid #fee2e2',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontSize: '12px',
+            color: '#b91c1c',
+          }}
+        >
+          <AlertCircle size={15} style={{ flexShrink: 0 }} />
+          <span>{errorMessage}</span>
         </div>
       )}
     </div>
