@@ -19,6 +19,14 @@ import { getStoredUser } from '../../../utils/auth.service';
 import { formatImageUrl } from '../../../utils/image.helper';
 import { createBlog, updateBlog, getBlogCategories } from '../../../utils/blog.service';
 
+const normalizeBlogStatus = (status) => {
+  const normalized = String(status || '').trim().toLowerCase();
+  if (normalized === 'publish' || normalized === 'published') return 'published';
+  if (normalized === 'unpublish' || normalized === 'unpublished') return 'unpublished';
+  if (normalized === 'draft') return 'draft';
+  return 'published';
+};
+
 export const CreateBlog = ({
   initialBlog = null,
   currentUser = null,
@@ -86,7 +94,7 @@ export const CreateBlog = ({
       typeof initialBlog?.author === 'object'
         ? initialBlog.author?.name || currentUserName
         : initialBlog?.author || currentUserName,
-    status: initialBlog?.status || 'Published',
+    status: normalizeBlogStatus(initialBlog?.status),
     coverImage:
       formatImageUrl(
         initialBlog?.coverImage ||
@@ -149,7 +157,7 @@ export const CreateBlog = ({
       return;
     }
 
-    const rawStatus = (forcedStatus || formData.status || 'Published').toLowerCase();
+    const rawStatus = String(forcedStatus || formData.status || 'published').toLowerCase();
     const finalStatus = ['published', 'draft', 'unpublished'].includes(rawStatus) ? rawStatus : 'published';
     const finalSlug = formData.slug.trim() || generateSlug(formData.title);
 
@@ -313,7 +321,7 @@ export const CreateBlog = ({
             variant="accent"
             icon={Send}
             isLoading={isSaving}
-            onClick={(e) => handleFormSubmit(e, 'Published')}
+            onClick={(e) => handleFormSubmit(e, isEditing ? null : 'Published')}
           >
             {isEditing ? 'Save Changes' : 'Publish'}
           </Button>
@@ -470,9 +478,9 @@ export const CreateBlog = ({
                   value={formData.status}
                   onChange={(val) => setFormData({ ...formData, status: val })}
                   options={[
-                    { value: 'Draft', label: 'Draft' },
-                    { value: 'Published', label: 'Published' },
-                    { value: 'Unpublished', label: 'Unpublished' },
+                    { value: 'draft', label: 'Draft' },
+                    { value: 'published', label: 'Published' },
+                    { value: 'unpublished', label: 'Unpublished' },
                   ]}
                 />
               </FormField>
@@ -558,7 +566,7 @@ export const CreateBlog = ({
                 variant="accent"
                 icon={Send}
                 isLoading={isSaving}
-                onClick={(e) => handleFormSubmit(e, 'Published')}
+                onClick={(e) => handleFormSubmit(e, isEditing ? null : 'Published')}
               >
                 {isEditing ? 'Save Changes' : 'Publish Article'}
               </Button>
@@ -582,7 +590,7 @@ export const CreateBlog = ({
             variant="accent"
             icon={Send}
             isLoading={isSaving}
-            onClick={(e) => handleFormSubmit(e, 'Published')}
+            onClick={(e) => handleFormSubmit(e, isEditing ? null : 'Published')}
             style={{ flex: 1, minHeight: '44px' }}
           >
             {isEditing ? 'Save Changes' : 'Publish'}

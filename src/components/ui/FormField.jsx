@@ -1,5 +1,3 @@
-import React from 'react';
-
 export const FormField = ({
   label,
   required = false,
@@ -9,6 +7,7 @@ export const FormField = ({
   children,
   className = '',
   id,
+  errorId,
 }) => {
   const helpText = helperText || hint;
   return (
@@ -26,7 +25,7 @@ export const FormField = ({
       {children}
 
       {error ? (
-        <span className="text-xs text-rose-600 font-medium">
+        <span id={errorId} className="text-xs text-rose-600 font-medium">
           {error}
         </span>
       ) : helpText ? (

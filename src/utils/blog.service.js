@@ -110,46 +110,40 @@ export const deleteBlog = async (id) => {
   return response.data;
 };
 
-// 6. Unified Status Updater: Update blog status to 'draft', 'unpublished', or 'published'
-// Directly targets /admin/blogs/:id/publish with target status
+// 6. Update blog status through its matching backend operation
 export const updateBlogStatus = async (id, newStatus) => {
-  const normStatus = String(newStatus || 'draft').toLowerCase();
-  const body = { status: normStatus, action: normStatus };
+  const normStatus = String(newStatus || '').toLowerCase();
 
-  try {
-    const response = await mainAxios.post(`/admin/blogs/${id}/publish`, body);
+  if (normStatus === 'published') {
+    const response = await mainAxios.patch(`/admin/blogs/${id}/publish`);
     return response.data;
-  } catch (err) {
-    if (err?.response?.status === 405) {
-      const response = await mainAxios.patch(`/admin/blogs/${id}/publish`, body);
-      return response.data;
-    }
-    // Fallback if backend expects standard blog update endpoint for draft
-    if (normStatus === 'draft' && (err?.response?.status === 400 || err?.response?.status === 404 || err?.response?.status === 422)) {
-      try {
-        const response = await mainAxios.patch(`/admin/blogs/${id}`, { status: 'draft' });
-        return response.data;
-      } catch {
-        const response = await mainAxios.post(`/admin/blogs/${id}`, { status: 'draft' });
-        return response.data;
-      }
-    }
-    throw err;
   }
+
+  if (normStatus === 'unpublished') {
+    const response = await mainAxios.patch(`/admin/blogs/${id}/unpublish`);
+    return response.data;
+  }
+
+  if (normStatus === 'draft') {
+    const response = await mainAxios.post(`/admin/blogs/${id}`, { status: 'draft' });
+    return response.data;
+  }
+
+  throw new Error(`Unsupported blog status: ${normStatus || '(empty)'}`);
 };
 
-// 7. POST/PATCH /admin/blogs/:id/publish - Publish blog
-export const publishBlog = async (id, payload = {}) => {
+// 7. PATCH /admin/blogs/:id/publish - Publish blog
+export const publishBlog = async (id) => {
   return updateBlogStatus(id, 'published');
 };
 
-// 8. POST/PATCH /admin/blogs/:id/publish - Unpublish blog
-export const unpublishBlog = async (id, payload = {}) => {
+// 8. PATCH /admin/blogs/:id/unpublish - Unpublish blog
+export const unpublishBlog = async (id) => {
   return updateBlogStatus(id, 'unpublished');
 };
 
-// 9. POST/PATCH /admin/blogs/:id/publish - Set draft status
-export const setBlogDraft = async (id, payload = {}) => {
+// 9. POST /admin/blogs/:id - Set draft status
+export const setBlogDraft = async (id) => {
   return updateBlogStatus(id, 'draft');
 };
 

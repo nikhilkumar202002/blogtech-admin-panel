@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Edit2, Plus, RefreshCw, Search, Tag, Trash2 } from 'lucide-react';
-import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { DataTable } from '../../ui/DataTable';
@@ -24,8 +23,17 @@ const getCategoryList = (response) => {
 
 const getErrorMessage = (error, fallback) =>
   error?.response?.data?.message ||
-  Object.values(error?.response?.data?.errors || {})[0]?.[0] ||
+  Object.values(error?.response?.data?.errors || {}).flat()[0] ||
   fallback;
+
+const getFieldErrors = (error) => {
+  const serverErrors = error?.response?.data?.errors || {};
+  return ['name', 'description', 'status'].reduce((fieldErrors, field) => {
+    const message = Array.isArray(serverErrors[field]) ? serverErrors[field][0] : serverErrors[field];
+    if (typeof message === 'string' && message.trim()) fieldErrors[field] = message;
+    return fieldErrors;
+  }, {});
+};
 
 const emptyForm = { name: '', description: '', status: 'active' };
 
@@ -38,6 +46,7 @@ export const BlogCategoriesView = () => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
+  const [formErrors, setFormErrors] = useState({});
   const [categoryToDelete, setCategoryToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [statusLoadingId, setStatusLoadingId] = useState(null);
@@ -98,11 +107,13 @@ export const BlogCategoriesView = () => {
   const openCreateForm = () => {
     setEditingCategory(null);
     setFormData(emptyForm);
+    setFormErrors({});
     setIsFormOpen(true);
   };
 
   const openEditForm = (category) => {
     setEditingCategory(category);
+    setFormErrors({});
     setFormData({
       name: category.name || '',
       description: category.description || '',
@@ -118,8 +129,21 @@ export const BlogCategoriesView = () => {
       name: formData.name.trim(),
       description: formData.description.trim(),
     };
+    const validationErrors = {};
     if (!payload.name) {
-      addToast({ title: 'Name Required', message: 'Enter a category name before saving.', type: 'error' });
+      validationErrors.name = 'Category name is required.';
+    } else if (payload.name.length > 120) {
+      validationErrors.name = 'Category name must be 120 characters or fewer.';
+    }
+    if (payload.description.length > 1000) {
+      validationErrors.description = 'Description must be 1,000 characters or fewer.';
+    }
+    if (!['active', 'inactive'].includes(payload.status)) {
+      validationErrors.status = 'Choose either Active or Inactive.';
+    }
+
+    setFormErrors(validationErrors);
+    if (Object.keys(validationErrors).length > 0) {
       return;
     }
 
@@ -135,9 +159,15 @@ export const BlogCategoriesView = () => {
       setIsFormOpen(false);
       await loadCategories();
     } catch (error) {
+      const fieldErrors = getFieldErrors(error);
+      setFormErrors(fieldErrors);
       addToast({
         title: 'Could Not Save Category',
-        message: getErrorMessage(error, 'The category could not be saved. Please try again.'),
+        message:
+          error?.response?.data?.message ||
+          (Object.keys(fieldErrors).length === 0
+            ? getErrorMessage(error, 'The category could not be saved. Please try again.')
+            : 'Review the highlighted fields and correct the errors.'),
         type: 'error',
       });
     } finally {
@@ -228,8 +258,7 @@ export const BlogCategoriesView = () => {
         const isActive = status === 'active';
         const isUpdating = statusLoadingId === category.id;
         return (
-          <div className="flex items-center gap-3">
-            <Badge status={status}>{isActive ? 'Active' : 'Inactive'}</Badge>
+          <div className="flex items-center">
             <button
               type="button"
               role="switch"
@@ -357,32 +386,78 @@ export const BlogCategoriesView = () => {
         }
       >
         <form onSubmit={handleSave}>
-          <FormField label="Name" required>
+          <FormField
+            label="Name"
+            required
+            error={formErrors.name}
+            errorId="blog-category-name-error"
+            id="blog-category-name"
+          >
             <input
               autoFocus
-              required
+              id="blog-category-name"
+              aria-required="true"
+              aria-invalid={Boolean(formErrors.name)}
+              aria-describedby={formErrors.name ? 'blog-category-name-error' : undefined}
               maxLength={120}
               value={formData.name}
-              onChange={(event) => setFormData((prev) => ({ ...prev, name: event.target.value }))}
+              onChange={(event) => {
+                setFormData((prev) => ({ ...prev, name: event.target.value }));
+                setFormErrors((prev) => ({ ...prev, name: undefined }));
+              }}
               placeholder="e.g. Artificial Intelligence"
-              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+              className={`w-full h-10 px-3 text-sm border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500/15 ${
+                formErrors.name
+                  ? 'border-rose-400 focus:border-rose-500'
+                  : 'border-slate-200 focus:border-indigo-500'
+              }`}
             />
           </FormField>
-          <FormField label="Description">
+          <FormField
+            label="Description"
+            error={formErrors.description}
+            errorId="blog-category-description-error"
+            id="blog-category-description"
+          >
             <textarea
+              id="blog-category-description"
               rows={4}
               maxLength={1000}
+              aria-invalid={Boolean(formErrors.description)}
+              aria-describedby={formErrors.description ? 'blog-category-description-error' : undefined}
               value={formData.description}
-              onChange={(event) => setFormData((prev) => ({ ...prev, description: event.target.value }))}
+              onChange={(event) => {
+                setFormData((prev) => ({ ...prev, description: event.target.value }));
+                setFormErrors((prev) => ({ ...prev, description: undefined }));
+              }}
               placeholder="Briefly describe this category"
-              className="w-full p-3 text-sm border border-slate-200 rounded-lg outline-none resize-y focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+              className={`w-full p-3 text-sm border rounded-lg outline-none resize-y focus:ring-2 focus:ring-indigo-500/15 ${
+                formErrors.description
+                  ? 'border-rose-400 focus:border-rose-500'
+                  : 'border-slate-200 focus:border-indigo-500'
+              }`}
             />
           </FormField>
-          <FormField label="Status">
+          <FormField
+            label="Status"
+            error={formErrors.status}
+            errorId="blog-category-status-error"
+            id="blog-category-status"
+          >
             <select
+              id="blog-category-status"
+              aria-invalid={Boolean(formErrors.status)}
+              aria-describedby={formErrors.status ? 'blog-category-status-error' : undefined}
               value={formData.status}
-              onChange={(event) => setFormData((prev) => ({ ...prev, status: event.target.value }))}
-              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+              onChange={(event) => {
+                setFormData((prev) => ({ ...prev, status: event.target.value }));
+                setFormErrors((prev) => ({ ...prev, status: undefined }));
+              }}
+              className={`w-full h-10 px-3 text-sm border rounded-lg bg-white outline-none focus:ring-2 focus:ring-indigo-500/15 ${
+                formErrors.status
+                  ? 'border-rose-400 focus:border-rose-500'
+                  : 'border-slate-200 focus:border-indigo-500'
+              }`}
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
