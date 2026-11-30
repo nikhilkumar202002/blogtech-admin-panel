@@ -390,7 +390,19 @@ const MainApp = () => {
     }
   };
 
-  const handleUpdateBlog = async (updatedBlog) => {
+  const handleUpdateBlog = async (updatedBlog, isStatusOnly = false) => {
+    // If it is a status-only change (toggle published/unpublished), update local state & cache immediately
+    if (isStatusOnly) {
+      setBlogs((prev) => {
+        const next = prev.map((b) => (b.id === updatedBlog.id ? { ...b, ...updatedBlog } : b));
+        try {
+          localStorage.setItem('blogtech_cached_blogs', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      return;
+    }
+
     try {
       if (updatedBlog?.id && !String(updatedBlog.id).startsWith('BLOG-')) {
         const response = await updateBlog(updatedBlog.id, updatedBlog);

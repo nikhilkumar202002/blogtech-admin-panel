@@ -171,6 +171,13 @@ export const BlogSingle = ({
     const nextStatus = isPublished ? 'unpublished' : 'published';
     const displayLabel = isPublished ? 'Unpublished' : 'Published';
 
+    // 1. Instant optimistic update
+    setBlog((prev) => ({
+      ...prev,
+      status: nextStatus,
+      published_at: nextStatus === 'published' && !prev.published_at ? new Date().toISOString() : prev.published_at,
+    }));
+
     setIsStatusBusy(true);
     try {
       if (blog?.id && !String(blog.id).startsWith('BLOG-')) {
@@ -181,20 +188,19 @@ export const BlogSingle = ({
         }
       }
 
-      setBlog((prev) => ({
-        ...prev,
-        status: nextStatus,
-        published_at: nextStatus === 'published' && !prev.published_at ? new Date().toISOString() : prev.published_at,
-      }));
-
       addToast({
         title: isPublished ? 'Article Unpublished' : 'Article Published',
         message: `Article status changed to ${displayLabel}.`,
-        type: 'info',
+        type: isPublished ? 'info' : 'success',
       });
 
       if (onRefresh) onRefresh();
     } catch (err) {
+      // Revert on failure
+      setBlog((prev) => ({
+        ...prev,
+        status: isPublished ? 'published' : 'unpublished',
+      }));
       addToast({
         title: 'Status Update Failed',
         message: err?.response?.data?.message || 'Could not update publication status.',

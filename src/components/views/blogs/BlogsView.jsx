@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   RefreshCw,
   Globe,
+  ChevronDown,
 } from 'lucide-react';
 import { Button } from '../../ui/Button';
 import { Badge } from '../../ui/Badge';
@@ -26,7 +27,7 @@ import { BlogSingle } from './BlogSingle';
 import { getStoredUser } from '../../../utils/auth.service';
 import { sanitizeHtml } from '../../../utils/sanitize.helper';
 import { formatImageUrl, handleImageError } from '../../../utils/image.helper';
-import { publishBlog, unpublishBlog } from '../../../utils/blog.service';
+import { publishBlog, unpublishBlog, updateBlogStatus } from '../../../utils/blog.service';
 
 // Safe helper to extract category name whether string or object { id, name, slug }
 const getCategoryName = (category) => {
@@ -40,6 +41,15 @@ const getAuthorName = (author, fallback = 'Administrator') => {
   if (!author) return fallback;
   if (typeof author === 'object') return author.name || fallback;
   return String(author);
+};
+
+// Safe helper to normalize status into one of: 'draft' | 'unpublished' | 'published'
+const normalizeStatusValue = (val) => {
+  const s = String(val || '').toLowerCase();
+  if (s === 'publish' || s === 'published') return 'published';
+  if (s === 'unpublish' || s === 'unpublished') return 'unpublished';
+  if (s === 'draft') return 'draft';
+  return 'draft';
 };
 
 export const BlogsView = ({
@@ -109,35 +119,54 @@ export const BlogsView = ({
     setViewMode('preview');
   };
 
-  // Contextual Status Toggle (Publish / Unpublish) via Native Backend Endpoint: /admin/blogs/:id/publish
-  const handleToggleArticleStatus = async (blog) => {
-    const isCurrentlyPublished = String(blog.status).toLowerCase() === 'published';
-    const nextStatus = isCurrentlyPublished ? 'unpublished' : 'published';
-    const displayNext = isCurrentlyPublished ? 'Unpublished' : 'Published';
+  // Helper to normalize status values to: 'published' | 'unpublished' | 'draft'
+  const normalizeStatusValue = (val) => {
+    const s = String(val || '').toLowerCase();
+    if (s === 'publish' || s === 'published') return 'published';
+    if (s === 'unpublish' || s === 'unpublished') return 'unpublished';
+    if (s === 'draft') return 'draft';
+    return 'draft';
+  };
+
+  // Status Dropdown Select Handler (Draft | Unpublish | Publish)
+  const handleStatusChange = async (blog, newStatus) => {
+    const normNext = normalizeStatusValue(newStatus);
+    const prevStatus = normalizeStatusValue(blog.status);
+    if (normNext === prevStatus) return;
+
+    const displayLabels = {
+      draft: 'Draft',
+      unpublished: 'Unpublish',
+      published: 'Publish',
+    };
+    const targetLabel = displayLabels[normNext] || normNext;
+
+    // 1. Instant Optimistic Update (0ms delay)
+    const updated = { ...blog, status: normNext };
+    onUpdateBlog && onUpdateBlog(updated, true);
+    if (previewBlog && previewBlog.id === blog.id) {
+      setPreviewBlog(updated);
+    }
 
     setStatusActionLoading((prev) => ({ ...prev, [blog.id]: true }));
 
     try {
       if (blog.id && !String(blog.id).startsWith('BLOG-')) {
-        if (isCurrentlyPublished) {
-          await unpublishBlog(blog.id);
-        } else {
-          await publishBlog(blog.id);
-        }
-      }
-      const updated = { ...blog, status: nextStatus };
-      onUpdateBlog && onUpdateBlog(updated);
-      if (previewBlog && previewBlog.id === blog.id) {
-        setPreviewBlog(updated);
+        await updateBlogStatus(blog.id, normNext);
       }
       addToast({
-        title: isCurrentlyPublished ? 'Article Unpublished' : 'Article Published',
-        message: `Article "${blog.title}" is now ${displayNext.toLowerCase()}.`,
-        type: isCurrentlyPublished ? 'info' : 'success',
+        title: 'Status Updated',
+        message: `Article "${blog.title}" is now set to ${targetLabel}.`,
+        type: normNext === 'published' ? 'success' : 'info',
       });
-      onRefresh && onRefresh();
     } catch (err) {
-      console.warn('Could not toggle status via publish endpoint:', err);
+      console.warn('Could not update status via status endpoint, rolling back:', err);
+      // Revert on error
+      const reverted = { ...blog, status: prevStatus };
+      onUpdateBlog && onUpdateBlog(reverted, true);
+      if (previewBlog && previewBlog.id === blog.id) {
+        setPreviewBlog(reverted);
+      }
       addToast({
         title: 'Status Update Failed',
         message: err?.response?.data?.message || 'Could not update publication status.',
@@ -146,6 +175,13 @@ export const BlogsView = ({
     } finally {
       setStatusActionLoading((prev) => ({ ...prev, [blog.id]: false }));
     }
+  };
+
+  // Contextual Status Toggle (Publish / Unpublish) via Native Backend Endpoint: /admin/blogs/:id/publish
+  const handleToggleArticleStatus = async (blog) => {
+    const isCurrentlyPublished = String(blog.status).toLowerCase() === 'published';
+    const nextStatus = isCurrentlyPublished ? 'unpublished' : 'published';
+    return handleStatusChange(blog, nextStatus);
   };
 
   // Confirm Delete Handler
@@ -177,8 +213,9 @@ export const BlogsView = ({
       authorName.toLowerCase().includes(q) ||
       categoryName.toLowerCase().includes(q);
 
-    const blogStatus = (blog.status || '').toLowerCase();
-    const matchesStatus = !statusFilter || blogStatus === statusFilter.toLowerCase();
+    const blogStatus = normalizeStatusValue(blog.status);
+    const filterNorm = statusFilter ? normalizeStatusValue(statusFilter) : '';
+    const matchesStatus = !filterNorm || blogStatus === filterNorm;
     return matchesSearch && matchesStatus;
   });
 
@@ -256,49 +293,82 @@ export const BlogsView = ({
       key: 'status',
       sortable: true,
       render: (row) => {
-        const isPublished = String(row.status || '').toLowerCase() === 'published';
+        const currentStatus = normalizeStatusValue(row.status);
         const isBusy = Boolean(statusActionLoading[row.id]);
-        const rawStatus = row.status || 'draft';
-        const displayLabel = isPublished
-          ? 'Published'
-          : rawStatus
-          ? String(rawStatus).charAt(0).toUpperCase() + String(rawStatus).slice(1)
-          : 'Draft';
+
+        // Status-based dynamic color badge styling
+        const statusColors = {
+          published: {
+            bg: 'bg-emerald-50 hover:bg-emerald-100/80',
+            border: 'border-emerald-300 focus:border-emerald-500',
+            text: 'text-emerald-800',
+            dot: 'bg-emerald-500',
+          },
+          unpublished: {
+            bg: 'bg-slate-100 hover:bg-slate-200/80',
+            border: 'border-slate-300 focus:border-slate-500',
+            text: 'text-slate-800',
+            dot: 'bg-slate-400',
+          },
+          draft: {
+            bg: 'bg-amber-50 hover:bg-amber-100/80',
+            border: 'border-amber-300 focus:border-amber-500',
+            text: 'text-amber-800',
+            dot: 'bg-amber-500',
+          },
+        };
+
+        const activeColor = statusColors[currentStatus] || statusColors.draft;
 
         return (
           <div
-            className="flex items-center gap-2.5"
+            className="inline-flex items-center"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* 1-Click Interactive Toggle Switch UI */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isPublished}
-              disabled={isBusy}
-              onClick={() => handleToggleArticleStatus(row)}
-              title={isPublished ? 'Click to unpublish article' : 'Click to publish article'}
-              className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#a34b03]/40 focus:ring-offset-1 ${
-                isPublished ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-slate-300 hover:bg-slate-400'
-              } ${isBusy ? 'opacity-60 cursor-not-allowed' : ''}`}
-            >
-              <span className="sr-only">{isPublished ? 'Unpublish' : 'Publish'}</span>
+            <div className="relative inline-flex items-center">
+              {/* Status color indicator dot */}
               <span
-                aria-hidden="true"
-                className={`pointer-events-none inline-flex items-center justify-center h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                  isPublished ? 'translate-x-4' : 'translate-x-0'
+                className={`absolute left-2.5 w-2 h-2 rounded-full pointer-events-none transition-colors ${
+                  isBusy ? 'hidden' : activeColor.dot
                 }`}
-              >
-                {isBusy && (
-                  <RefreshCw size={9} className="animate-spin text-slate-500" />
-                )}
-              </span>
-            </button>
+              />
 
-            {/* Contextual Status Badge */}
-            <Badge status={isPublished ? 'published' : rawStatus}>
-              {displayLabel}
-            </Badge>
+              {/* Spinner when updating */}
+              {isBusy && (
+                <span className="absolute left-2 pointer-events-none">
+                  <RefreshCw size={11} className="animate-spin text-slate-500" />
+                </span>
+              )}
+
+              {/* Status Dropdown Select with 3 statuses: Draft, Unpublish, Publish */}
+              <select
+                value={currentStatus}
+                disabled={isBusy}
+                onChange={(e) => handleStatusChange(row, e.target.value)}
+                className={`appearance-none text-xs font-semibold pl-6 pr-7 py-1 rounded-lg border shadow-2xs outline-none cursor-pointer transition-all focus:ring-2 focus:ring-[#a34b03]/20 ${
+                  activeColor.bg
+                } ${activeColor.border} ${activeColor.text} ${
+                  isBusy ? 'opacity-60 cursor-not-allowed' : ''
+                }`}
+                title="Select article publication status"
+              >
+                <option value="draft" className="bg-white text-slate-900 font-medium">
+                  Draft
+                </option>
+                <option value="unpublished" className="bg-white text-slate-900 font-medium">
+                  Unpublish
+                </option>
+                <option value="published" className="bg-white text-slate-900 font-medium">
+                  Publish
+                </option>
+              </select>
+
+              {/* Custom Chevron Down Indicator */}
+              <ChevronDown
+                size={13}
+                className={`absolute right-2 pointer-events-none opacity-60 ${activeColor.text}`}
+              />
+            </div>
           </div>
         );
       },
