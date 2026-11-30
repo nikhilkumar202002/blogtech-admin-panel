@@ -110,19 +110,61 @@ export const deleteBlog = async (id) => {
   return response.data;
 };
 
-// 6. PATCH /admin/blogs/:id/publish - Publish blog
-export const publishBlog = async (id) => {
-  const response = await mainAxios.patch(`/admin/blogs/${id}/publish`);
-  return response.data;
+// 6. PATCH/POST /admin/blogs/:id/publish - Publish blog
+export const publishBlog = async (id, payload = {}) => {
+  const body = { status: 'published', action: 'publish', ...payload };
+  try {
+    const response = await mainAxios.patch(`/admin/blogs/${id}/publish`, body);
+    return response.data;
+  } catch (err) {
+    if (err?.response?.status === 405 || err?.response?.status === 404) {
+      const response = await mainAxios.post(`/admin/blogs/${id}/publish`, body);
+      return response.data;
+    }
+    throw err;
+  }
 };
 
-// 7. PATCH /admin/blogs/:id/unpublish - Unpublish blog
-export const unpublishBlog = async (id) => {
-  const response = await mainAxios.patch(`/admin/blogs/${id}/unpublish`);
-  return response.data;
+// 7. PATCH/POST /admin/blogs/:id/publish - Unpublish blog (via /admin/blogs/:id/publish)
+export const unpublishBlog = async (id, payload = {}) => {
+  const body = { status: 'unpublished', action: 'unpublish', ...payload };
+  try {
+    const response = await mainAxios.patch(`/admin/blogs/${id}/publish`, body);
+    return response.data;
+  } catch (err) {
+    if (err?.response?.status === 405) {
+      const response = await mainAxios.post(`/admin/blogs/${id}/publish`, body);
+      return response.data;
+    }
+    if (err?.response?.status === 404) {
+      // Fallback: If backend uses separate /unpublish endpoint
+      try {
+        const fallback = await mainAxios.patch(`/admin/blogs/${id}/unpublish`, body);
+        return fallback.data;
+      } catch (err2) {
+        if (err2?.response?.status === 405) {
+          const fallbackPost = await mainAxios.post(`/admin/blogs/${id}/unpublish`, body);
+          return fallbackPost.data;
+        }
+        const response = await mainAxios.post(`/admin/blogs/${id}/publish`, body);
+        return response.data;
+      }
+    }
+    throw err;
+  }
 };
 
-// 8. GET /admin/blog-categories - List blog categories
+// 8. Toggle publish status for a blog
+export const toggleBlogPublish = async (id, currentStatus) => {
+  const isCurrentlyPublished = String(currentStatus || '').toLowerCase() === 'published';
+  if (isCurrentlyPublished) {
+    return unpublishBlog(id);
+  } else {
+    return publishBlog(id);
+  }
+};
+
+// 9. GET /admin/blog-categories - List blog categories
 export const getBlogCategories = async () => {
   const response = await mainAxios.get('/admin/blog-categories');
   return response.data;

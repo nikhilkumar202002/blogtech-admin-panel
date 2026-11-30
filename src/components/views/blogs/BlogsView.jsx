@@ -8,6 +8,8 @@ import {
   Send,
   EyeOff,
   ArrowLeft,
+  RefreshCw,
+  Globe,
 } from 'lucide-react';
 import { Button } from '../../ui/Button';
 import { Badge } from '../../ui/Badge';
@@ -76,6 +78,9 @@ export const BlogsView = ({
   const [previewBlog, setPreviewBlog] = useState(null);
   const [deleteBlogId, setDeleteBlogId] = useState(null);
 
+  // Status Action Loading Map for 1-Click Toggle Switches
+  const [statusActionLoading, setStatusActionLoading] = useState({});
+
   // Open Create Form View
   const handleOpenCreate = () => {
     setEditingBlog(null);
@@ -104,10 +109,13 @@ export const BlogsView = ({
     setViewMode('preview');
   };
 
-  // Contextual Status Toggle (Publish / Unpublish) via Native Backend Endpoint
+  // Contextual Status Toggle (Publish / Unpublish) via Native Backend Endpoint: /admin/blogs/:id/publish
   const handleToggleArticleStatus = async (blog) => {
     const isCurrentlyPublished = String(blog.status).toLowerCase() === 'published';
-    const nextStatus = isCurrentlyPublished ? 'Unpublished' : 'Published';
+    const nextStatus = isCurrentlyPublished ? 'unpublished' : 'published';
+    const displayNext = isCurrentlyPublished ? 'Unpublished' : 'Published';
+
+    setStatusActionLoading((prev) => ({ ...prev, [blog.id]: true }));
 
     try {
       if (blog.id && !String(blog.id).startsWith('BLOG-')) {
@@ -124,14 +132,19 @@ export const BlogsView = ({
       }
       addToast({
         title: isCurrentlyPublished ? 'Article Unpublished' : 'Article Published',
-        message: `Article "${blog.title}" status changed to ${nextStatus}.`,
-        type: 'info',
+        message: `Article "${blog.title}" is now ${displayNext.toLowerCase()}.`,
+        type: isCurrentlyPublished ? 'info' : 'success',
       });
       onRefresh && onRefresh();
     } catch (err) {
-      console.warn('Could not toggle status via patch endpoint, falling back to full update:', err);
-      const updated = { ...blog, status: nextStatus };
-      onUpdateBlog && onUpdateBlog(updated);
+      console.warn('Could not toggle status via publish endpoint:', err);
+      addToast({
+        title: 'Status Update Failed',
+        message: err?.response?.data?.message || 'Could not update publication status.',
+        type: 'error',
+      });
+    } finally {
+      setStatusActionLoading((prev) => ({ ...prev, [blog.id]: false }));
     }
   };
 
@@ -243,9 +256,51 @@ export const BlogsView = ({
       key: 'status',
       sortable: true,
       render: (row) => {
-        const rawStatus = row.status || 'Draft';
-        const label = String(rawStatus).charAt(0).toUpperCase() + String(rawStatus).slice(1);
-        return <Badge status={rawStatus}>{label}</Badge>;
+        const isPublished = String(row.status || '').toLowerCase() === 'published';
+        const isBusy = Boolean(statusActionLoading[row.id]);
+        const rawStatus = row.status || 'draft';
+        const displayLabel = isPublished
+          ? 'Published'
+          : rawStatus
+          ? String(rawStatus).charAt(0).toUpperCase() + String(rawStatus).slice(1)
+          : 'Draft';
+
+        return (
+          <div
+            className="flex items-center gap-2.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* 1-Click Interactive Toggle Switch UI */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isPublished}
+              disabled={isBusy}
+              onClick={() => handleToggleArticleStatus(row)}
+              title={isPublished ? 'Click to unpublish article' : 'Click to publish article'}
+              className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#a34b03]/40 focus:ring-offset-1 ${
+                isPublished ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-slate-300 hover:bg-slate-400'
+              } ${isBusy ? 'opacity-60 cursor-not-allowed' : ''}`}
+            >
+              <span className="sr-only">{isPublished ? 'Unpublish' : 'Publish'}</span>
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none inline-flex items-center justify-center h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                  isPublished ? 'translate-x-4' : 'translate-x-0'
+                }`}
+              >
+                {isBusy && (
+                  <RefreshCw size={9} className="animate-spin text-slate-500" />
+                )}
+              </span>
+            </button>
+
+            {/* Contextual Status Badge */}
+            <Badge status={isPublished ? 'published' : rawStatus}>
+              {displayLabel}
+            </Badge>
+          </div>
+        );
       },
     },
     {
@@ -261,7 +316,7 @@ export const BlogsView = ({
       render: (row) => {
         const isPublished = String(row.status || '').toLowerCase() === 'published';
         const contextualLabel = isPublished ? 'Unpublish' : 'Publish';
-        const contextualIcon = isPublished ? EyeOff : Send;
+        const contextualIcon = isPublished ? EyeOff : Globe;
 
         return (
           <DropdownMenu
