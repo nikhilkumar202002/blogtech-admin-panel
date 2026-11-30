@@ -7,9 +7,9 @@ export const ROLES = {
 
 // Allowed navigation module tabs per role
 export const ROLE_PERMISSIONS = {
-  [ROLES.SUPER_ADMIN]: ['dashboard', 'products', 'services', 'careers', 'blogs', 'settings'],
-  [ROLES.ADMIN]: ['dashboard', 'products', 'services', 'careers', 'blogs', 'settings'],
-  [ROLES.EDITOR]: ['dashboard', 'careers', 'blogs', 'settings'],
+  [ROLES.SUPER_ADMIN]: ['dashboard', 'products', 'services', 'careers', 'blogs', 'blog-categories', 'settings'],
+  [ROLES.ADMIN]: ['dashboard', 'products', 'services', 'careers', 'blogs', 'blog-categories', 'settings'],
+  [ROLES.EDITOR]: ['dashboard', 'careers', 'blogs', 'blog-categories', 'settings'],
 };
 
 /**

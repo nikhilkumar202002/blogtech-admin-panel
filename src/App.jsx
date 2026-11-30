@@ -14,6 +14,7 @@ import {
   DashboardView,
   CareersView,
   BlogsView,
+  BlogCategoriesView,
   EnquiriesView,
   ProductsView,
   ServicesView,
@@ -42,7 +43,7 @@ import { getBlogs, createBlog, updateBlog, deleteBlog } from './utils/blog.servi
 import { getProducts } from './utils/product.service';
 import { getServices } from './utils/ourservice.service';
 
-const VALID_TABS = ['dashboard', 'products', 'services', 'careers', 'blogs', 'enquiries', 'settings'];
+const VALID_TABS = ['dashboard', 'products', 'services', 'careers', 'blogs', 'blog-categories', 'enquiries', 'settings'];
 
 const getInitialTab = () => {
   const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -616,6 +617,8 @@ const MainApp = () => {
               onCloseCreateOpen={() => setQuickCreateBlog(false)}
             />
           )}
+
+          {activeTab === 'blog-categories' && <BlogCategoriesView />}
 
           {activeTab === 'enquiries' && (
             canAccessTab(currentUser?.role, 'enquiries') ? (

@@ -163,9 +163,72 @@ export const toggleBlogPublish = async (id, currentStatus) => {
   }
 };
 
-// 9. GET /admin/blog-categories - List blog categories
-export const getBlogCategories = async () => {
-  const response = await mainAxios.get('/admin/blog-categories');
+// -----------------------------------------------------------------------------
+// BLOG CATEGORIES API ENDPOINTS
+// -----------------------------------------------------------------------------
+
+// 1. GET /admin/blog-categories - List all blog categories
+export const getBlogCategories = async (params = {}) => {
+  const response = await mainAxios.get('/admin/blog-categories', { params });
+  return response.data;
+};
+
+// 2. GET /admin/blog-categories/:id - Get single blog category
+export const getBlogCategory = async (id) => {
+  const response = await mainAxios.get(`/admin/blog-categories/${id}`);
+  return response.data;
+};
+
+// 3. POST /admin/blog-categories - Create a new blog category
+export const createBlogCategory = async (categoryData) => {
+  const payload = {
+    name: String(categoryData?.name || '').trim(),
+    description: String(categoryData?.description || '').trim(),
+    status: String(categoryData?.status || 'active').toLowerCase(),
+    ...(categoryData?.slug ? { slug: String(categoryData.slug).trim() } : {}),
+  };
+  const response = await mainAxios.post('/admin/blog-categories', payload);
+  return response.data;
+};
+
+// 4. PUT /admin/blog-categories/:id - Update blog category
+export const updateBlogCategory = async (id, categoryData) => {
+  const payload = {
+    name: String(categoryData?.name || '').trim(),
+    description: String(categoryData?.description || '').trim(),
+    status: String(categoryData?.status || 'active').toLowerCase(),
+    ...(categoryData?.slug ? { slug: String(categoryData.slug).trim() } : {}),
+  };
+  try {
+    const response = await mainAxios.put(`/admin/blog-categories/${id}`, payload);
+    return response.data;
+  } catch (err) {
+    if (err?.response?.status === 405) {
+      const response = await mainAxios.post(`/admin/blog-categories/${id}`, payload);
+      return response.data;
+    }
+    throw err;
+  }
+};
+
+// 5. PATCH /admin/blog-categories/:id/deactivate - Activate / Deactivate status
+export const deactivateBlogCategory = async (id, targetStatus) => {
+  const body = targetStatus ? { status: targetStatus, action: targetStatus } : {};
+  try {
+    const response = await mainAxios.patch(`/admin/blog-categories/${id}/deactivate`, body);
+    return response.data;
+  } catch (err) {
+    if (err?.response?.status === 405) {
+      const response = await mainAxios.post(`/admin/blog-categories/${id}/deactivate`, body);
+      return response.data;
+    }
+    throw err;
+  }
+};
+
+// 6. DELETE /admin/blog-categories/:id - Delete blog category
+export const deleteBlogCategory = async (id) => {
+  const response = await mainAxios.delete(`/admin/blog-categories/${id}`);
   return response.data;
 };
 
