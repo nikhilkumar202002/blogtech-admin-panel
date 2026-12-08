@@ -7,7 +7,6 @@ import {
   EyeOff,
   Send,
   Calendar,
-  Clock,
   User,
   Tag,
   Copy,
@@ -51,26 +50,6 @@ const formatDate = (dateStr) => {
   }
 };
 
-const formatRelativeTime = (dateStr) => {
-  if (!dateStr) return '';
-  try {
-    const d = new Date(dateStr);
-    const now = new Date();
-    const diffMs = now - d;
-    const diffMin = Math.floor(diffMs / 60000);
-    const diffHrs = Math.floor(diffMin / 60);
-    const diffDays = Math.floor(diffHrs / 24);
-
-    if (diffMin < 1) return 'Just now';
-    if (diffMin < 60) return `${diffMin}m ago`;
-    if (diffHrs < 24) return `${diffHrs}h ago`;
-    if (diffDays === 1) return 'Yesterday';
-    return `${diffDays} days ago`;
-  } catch {
-    return '';
-  }
-};
-
 const getCategoryName = (category) => {
   if (!category) return 'General';
   if (typeof category === 'object') return category.name || category.title || 'General';
@@ -105,6 +84,7 @@ export const BlogSingle = ({
   onBack,
   onEdit,
   onRefresh,
+  isPreview = false,
 }) => {
   const { addToast } = useToast();
 
@@ -127,7 +107,7 @@ export const BlogSingle = ({
   // Fetch full details from API on mount if not fully loaded
   useEffect(() => {
     let isMounted = true;
-    if (initialBlog?.id && !String(initialBlog.id).startsWith('BLOG-')) {
+    if (!isPreview && initialBlog?.id && !String(initialBlog.id).startsWith('BLOG-')) {
       setIsLoading(true);
       getBlog(initialBlog.id)
         .then((res) => {
@@ -147,7 +127,7 @@ export const BlogSingle = ({
     return () => {
       isMounted = false;
     };
-  }, [initialBlog?.id]);
+  }, [initialBlog?.id, isPreview]);
 
   // Featured image resolution
   const featuredImageUrl = formatImageUrl(
@@ -269,19 +249,24 @@ export const BlogSingle = ({
             ]}
           />
           <div className="flex items-center gap-3 mt-2 flex-wrap">
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#cb9706]/15 border border-[#cb9706]/30 text-[#844414]">
-              {categoryName}
-            </span>
             <Badge status={blog?.status || 'published'}>
               {blog?.status ? String(blog.status).charAt(0).toUpperCase() + String(blog.status).slice(1) : 'Published'}
             </Badge>
-            <span className="text-xs text-slate-500 font-mono">
-              ID #{blog?.id || '—'}
-            </span>
           </div>
         </div>
 
         {/* Top Header Actions */}
+        {isPreview ? (
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <Button
+            variant="primary"
+            icon={ArrowLeft}
+            onClick={onBack}
+          >
+            Back to Editor
+          </Button>
+        </div>
+        ) : (
         <div className="flex items-center gap-2.5 flex-wrap">
           <Button
             variant="secondary"
@@ -316,7 +301,17 @@ export const BlogSingle = ({
             Delete
           </Button>
         </div>
+        )}
       </div>
+
+      {isPreview && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-4 py-3 text-sm flex items-center gap-2">
+          <Sparkles size={16} />
+          <span>
+            You are viewing an unsaved preview. Go back to the editor to keep editing — nothing has been saved yet.
+          </span>
+        </div>
+      )}
 
       {/* 2. MAIN TWO-COLUMN CONTENT GRID */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
@@ -328,13 +323,6 @@ export const BlogSingle = ({
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#edd8bb] border border-[#dfc49f] text-[#844414]">
                 {categoryName}
-              </span>
-              <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 flex items-center gap-1">
-                <BookOpen size={13} className="text-slate-400" />
-                <span>{stats.readTime}</span>
-              </span>
-              <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                {stats.words.toLocaleString()} words
               </span>
             </div>
 
@@ -362,12 +350,10 @@ export const BlogSingle = ({
                   <Calendar size={14} className="text-slate-400" />
                   <span>{formatDate(blog?.published_at)}</span>
                 </div>
-                {formatRelativeTime(blog?.published_at) && (
-                  <div className="flex items-center gap-1.5" title="Time elapsed">
-                    <Clock size={14} className="text-slate-400" />
-                    <span>{formatRelativeTime(blog?.published_at)}</span>
-                  </div>
-                )}
+                <div className="flex items-center gap-1.5" title="Reading time">
+                  <BookOpen size={14} className="text-slate-400" />
+                  <span>{stats.readTime}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -518,7 +504,7 @@ export const BlogSingle = ({
                   className="font-medium text-[#a34b03] hover:underline cursor-pointer flex items-center gap-1"
                 >
                   <Edit2 size={13} />
-                  <span>Edit this article</span>
+                  <span>{isPreview ? 'Back to editor' : 'Edit this article'}</span>
                 </button>
               </div>
             </div>
@@ -528,10 +514,22 @@ export const BlogSingle = ({
         {/* RIGHT COLUMN: METADATA & SIDEBAR (1 Col - Sticky on Desktop) */}
         <div className="lg:col-span-1 lg:sticky lg:top-4 self-start flex flex-col gap-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto pr-0.5">
           {/* CARD 1: QUICK ACTIONS */}
+          {isPreview ? (
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col gap-3">
-            <h3 className="text-sm font-semibold text-slate-900 border-b border-slate-100 pb-2 flex items-center justify-between">
-              <span>Management Actions</span>
-              <span className="text-[11px] font-mono text-slate-400">ID #{blog?.id}</span>
+            <h3 className="text-sm font-semibold text-slate-900 border-b border-slate-100 pb-2">
+              Preview Mode
+            </h3>
+            <p className="text-xs text-slate-500 m-0">
+              This is how the article will look. Return to the editor to make changes, save or publish.
+            </p>
+            <Button variant="primary" icon={ArrowLeft} onClick={onBack} fullWidth>
+              Back to Editor
+            </Button>
+          </div>
+          ) : (
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col gap-3">
+            <h3 className="text-sm font-semibold text-slate-900 border-b border-slate-100 pb-2">
+              Management Actions
             </h3>
 
             <div className="flex flex-col gap-2 pt-1">
@@ -555,17 +553,15 @@ export const BlogSingle = ({
               </Button>
             </div>
           </div>
+          )}
 
           {/* CARD 2: PUBLISHING SPECIFICATIONS */}
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col gap-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
                 <Globe size={16} className="text-[#a34b03]" />
-                <span>Publishing Status</span>
+                <span>Publishing Details</span>
               </div>
-              <Badge status={blog?.status || 'published'}>
-                {blog?.status ? String(blog.status).toUpperCase() : 'PUBLISHED'}
-              </Badge>
             </div>
 
             <div className="flex flex-col gap-3 text-xs">
@@ -576,6 +572,8 @@ export const BlogSingle = ({
                 </span>
               </div>
 
+              {!isPreview && (
+              <>
               <div className="flex justify-between items-center py-1 border-b border-slate-50">
                 <span className="text-slate-500 font-medium">Created At</span>
                 <span className="text-slate-800 font-mono">
@@ -596,6 +594,8 @@ export const BlogSingle = ({
                   #{blog?.id || '—'}
                 </span>
               </div>
+              </>
+              )}
             </div>
           </div>
 
@@ -609,7 +609,7 @@ export const BlogSingle = ({
             <div className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-slate-500">Category Name</span>
-                <span className="text-xs font-semibold text-[#844414] bg-[#edd8bb] border border-[#dfc49f] px-2.5 py-0.5 rounded-full">
+                <span className="text-xs font-semibold text-slate-800">
                   {categoryName}
                 </span>
               </div>
@@ -665,7 +665,7 @@ export const BlogSingle = ({
               </div>
             </div>
 
-            {blog?.slug && (
+            {blog?.slug && !isPreview && (
               <a
                 href={`https://blogtec.co.in/blogs/${blog.slug}`}
                 target="_blank"

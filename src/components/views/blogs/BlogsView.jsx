@@ -484,11 +484,6 @@ export const BlogsView = ({
           onCloseCreateOpen && onCloseCreateOpen();
           onRefresh && onRefresh();
         }}
-        onPreview={(blogData) => {
-          setEditingBlog(blogData);
-          setPreviewBlog(blogData);
-          setViewMode('preview');
-        }}
       />
     );
   }

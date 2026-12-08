@@ -13,6 +13,7 @@ import { RichTextEditor } from '../../ui/RichTextEditor';
 import { Select } from '../../ui/Select';
 import { DatePicker } from '../../ui/DatePicker';
 import { ImageUploader } from '../../ui/ImageUploader';
+import { BlogSingle } from './BlogSingle';
 import { useToast } from '../../ui/ToastContext';
 import { BLOG_CATEGORIES } from '../../../mockData';
 import { getStoredUser } from '../../../utils/auth.service';
@@ -120,6 +121,10 @@ export const CreateBlog = ({
   // Inline Validation Errors
   const [errors, setErrors] = useState({});
 
+  // Preview mode: the form stays mounted (hidden) so every field, the selected
+  // image file and the editor state are preserved when returning from preview.
+  const [previewData, setPreviewData] = useState(null);
+
   // Helper Slug Generator
   const generateSlug = (text) => {
     return (text || '')
@@ -129,19 +134,40 @@ export const CreateBlog = ({
       .replace(/-+/g, '-');
   };
 
+  // Resolve a category id/name from the form into a display object
+  const resolveCategory = (value) => {
+    const fromApi = apiCategories.find((c) => String(c.id) === String(value));
+    if (fromApi) return fromApi;
+    const idx = Number(value) - 1;
+    if (!isNaN(idx) && BLOG_CATEGORIES[idx]) return { id: Number(value), name: BLOG_CATEGORIES[idx] };
+    return value || 'General';
+  };
+
   // Preview Handler
   const handlePreview = () => {
-    const previewData = {
+    const data = {
       ...(initialBlog || {}),
       ...formData,
+      title: formData.title.trim() || 'Untitled Article',
       author: currentUserName,
+      category: resolveCategory(formData.category),
       slug: formData.slug.trim() || generateSlug(formData.title || 'untitled-article'),
-      id: initialBlog?.id || 'preview-temp-id',
-      readTime: initialBlog?.readTime || '5 min read',
+      published_at: formData.publishedAt,
+      featured_image_url: formData.coverImage,
+      featured_image: formData.coverImage,
+      featured_image_path: formData.coverImage,
+      meta_title: formData.seoTitle,
+      meta_description: formData.seoDescription,
+      id: initialBlog?.id ?? null,
     };
-    if (onPreview) {
-      onPreview(previewData);
-    }
+    setPreviewData(data);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (onPreview) onPreview(data);
+  };
+
+  const handleExitPreview = () => {
+    setPreviewData(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Form Submit Handler with Direct API persistence
@@ -245,7 +271,20 @@ export const CreateBlog = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }} className="animate-fade-in">
+    <>
+    {previewData && (
+      <BlogSingle
+        blog={previewData}
+        currentUser={currentUser}
+        isPreview
+        onBack={handleExitPreview}
+        onEdit={handleExitPreview}
+      />
+    )}
+    <div
+      style={{ display: previewData ? 'none' : 'flex', flexDirection: 'column', gap: '24px' }}
+      className="animate-fade-in"
+    >
       {/* HEADER & TOP ACTIONS BAR */}
       <div
         style={{
@@ -319,16 +358,14 @@ export const CreateBlog = ({
           >
             Save Draft
           </Button>
-          {onPreview && (
-            <Button
-              variant="secondary"
-              icon={Eye}
-              onClick={handlePreview}
-              disabled={isSaving}
-            >
-              Preview
-            </Button>
-          )}
+          <Button
+            variant="secondary"
+            icon={Eye}
+            onClick={handlePreview}
+            disabled={isSaving}
+          >
+            Preview
+          </Button>
           <Button
             variant="accent"
             icon={Send}
@@ -565,16 +602,14 @@ export const CreateBlog = ({
               >
                 Save Draft
               </Button>
-              {onPreview && (
-                <Button
-                  variant="secondary"
-                  icon={Eye}
-                  disabled={isSaving}
-                  onClick={handlePreview}
-                >
-                  Preview
-                </Button>
-              )}
+              <Button
+                variant="secondary"
+                icon={Eye}
+                disabled={isSaving}
+                onClick={handlePreview}
+              >
+                Preview
+              </Button>
               <Button
                 type="submit"
                 variant="accent"
@@ -600,6 +635,16 @@ export const CreateBlog = ({
             Save Draft
           </Button>
           <Button
+            type="button"
+            variant="secondary"
+            icon={Eye}
+            disabled={isSaving}
+            onClick={handlePreview}
+            style={{ flex: 1, minHeight: '44px' }}
+          >
+            Preview
+          </Button>
+          <Button
             type="submit"
             variant="accent"
             icon={Send}
@@ -612,6 +657,7 @@ export const CreateBlog = ({
         </div>
       </form>
     </div>
+    </>
   );
 };
 
